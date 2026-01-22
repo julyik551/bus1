@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <style>
+        #output {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        .upper {
+            font-weight: bold;
+            color: black;
+        }
+        .minute {
+            font-size: 30px;
+            margin-right: 5px;
+        }
+        .second {
+            font-size: 18px;
+        }
+        .lower {
+            color: gray;
+        }
+        #update {
+            font-size: 16px;
+            color: darkgray;
+            margin-top: 10px;
+        }
+        #update1 {
+            margin-right: 10px;
+        }
+        .box {
+            border: 1px solid black;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        #bus {
+            font-size: 16px;
+            padding: 5px;
+        }
+    </style>
+</head>
+<body>
+    <select id="bus">
+        <option value="290">290</option>
+        <option value="290A">290A</option>
+        <option value="290X">290X</option>
+        <option value="40">40</option>
+        <option value="42C">42C</option>
+    </select>
+    <div id="output"></div>
+</body>
+<script>
+    let lastBusNumber = '290';
+    let lastTimestamp = 0;
+    let intervalFetch = null;
+    let intervalUpdate = null;
+
+    function fetchBusETA(busNumber, isNew) {
+        console.log(new Date().toLocaleTimeString());
+        console.log(`Fetching ETA for bus ${busNumber}`);
+        const output = document.getElementById("output");
+        const wts = '62A1C8EFAC876BDB';
+        const url = `https://data.etabus.gov.hk/v1/transport/kmb/eta/${wts}/${busNumber}/1`;
+        fetch(url)
+        .then(response => response.json())
+        .then(data => data.data)
+        .then(etas => {
+            if (etas.length > 0 && (etas[0].data_timestamp !== lastTimestamp || isNew)) {
+                if (intervalUpdate) {
+                    clearInterval(intervalUpdate);
+                }
+                output.innerHTML = '';
+                console.log(`Updating ETA for bus ${busNumber}`);
+                lastBusNumber = busNumber;
+                lastTimestamp = etas[0].data_timestamp;
+                const now = new Date();
+
+                etas.forEach(eta => {
+                    const box = document.createElement("div");
+                    box.className = "box";
+
+                    const d = new Date(eta.eta);
+                    
+                    const upper = document.createElement("div");
+                    upper.className = "upper";
+
+                    const minute = document.createElement("span");
+                    minute.className = "minute";
+                    minute.innerText = `${getMinute(d, now)}`;
+                    upper.appendChild(minute);
+                    
+                    const sec = document.createElement("span");
+                    sec.className = "second";
+                    if (now < d) {
+                        sec.innerText = `${getSecond(d, now)}`;
+                    }
+                    upper.appendChild(sec);
+
+                    const lower = document.createElement("div");
+                    lower.className = "lower";
+                    lower.innerText = `${d.toLocaleTimeString('en-ZA', { timeZone: 'Asia/Hong_Kong' })}`;
+                    
+                    box.appendChild(upper);
+                    box.appendChild(lower);
+
+                    const rmk = eta.rmk_tc;
+                    if (rmk !== ''){
+                        const tmp = document.createElement("div");
+                        tmp.className = "remark";
+                        tmp.innerText = rmk;
+                        box.appendChild(tmp);
+                    }
+
+                    output.appendChild(box);
+                });
+ 
+                const update = document.createElement("div");
+                update.id = "update";
+                const ud1 = document.createElement("span");
+                ud1.id = "update1";
+                const tmp2 = new Date(lastTimestamp);
+                ud1.innerText = `Updated: ${tmp2.toLocaleTimeString('en-ZA', { timeZone: 'Asia/Hong_Kong' })}`;
+                const ud2 = document.createElement("span");
+                ud2.id = "update2";
+                ud2.innerText = `(${getSecond2(tmp2, now)})`;
+                update.appendChild(ud1);
+                update.appendChild(ud2);
+                output.appendChild(update);
+                intervalUpdate = setInterval(updateTime, 1000);
+            }
+            else if (etas.length === 0) {
+                output.innerHTML = 'No data available';
+            }
+        })
+    }
+
+    function getMinute(d, now){
+        if (d - now <= 0) {
+            return "Arrived";
+        }
+        const minutes = Math.floor((d - now) / 60000);
+        return `${minutes}`;
+    }
+
+    function getSecond(d, now){
+        const seconds = Math.floor(((d - now) / 1000) % 60);
+        return `${seconds.toString().padStart(2, '0')}`;
+    }
+
+    function getSecond2(d, now){
+        const seconds = Math.floor((now - d) / 1000);
+        return `${seconds} seconds ago`;
+    }
+
+    function setTime1(minute, second){
+        let tmp = minute.innerText;
+        if (tmp !== "Arrived") {
+            let tmp2 = second.innerText;
+            let a = parseInt(tmp);
+            let b = parseInt(tmp2) - 1;
+            if (b >= 0) {
+                second.innerText = `${b.toString().padStart(2, '0')}`;
+            }
+            else {
+                a = a - 1;
+                b = 59;
+                if (a >= 0) {
+                    minute.innerText = `${a}`;
+                    second.innerText = `${b.toString().padStart(2, '0')}`;
+                }
+                else {
+                    minute.innerText = "Arrived";
+                    second.innerText = "";
+                }
+            } 
+        }
+    }
+
+    function setTime2(update2){
+        let tmp = update2.innerText;
+        let seconds = parseInt(tmp.slice(1));
+        if (!isNaN(seconds)){
+            update2.innerText = `(${seconds + 1} seconds ago)`;
+        }
+    }
+
+    function updateTime(){
+        const boxes = document.getElementsByClassName("box");
+        boxesArray = Array.from(boxes);
+        boxesArray.forEach(box => {
+            const upper = box.getElementsByClassName("upper")[0];
+            const minute = upper.getElementsByClassName("minute")[0];
+            const second = upper.getElementsByClassName("second")[0];
+            setTime1(minute, second);
+        });
+        const update2 = document.getElementById("update2");
+        setTime2(update2);
+    }
+
+    document.getElementById("bus").addEventListener("change", function() {
+        if (lastBusNumber !== this.value) {
+            if (intervalFetch) {
+                clearInterval(intervalFetch);
+            }
+            lastBusNumber = this.value;
+            fetchBusETA(lastBusNumber, true);
+            intervalFetch = setInterval(() => {
+                fetchBusETA(lastBusNumber, false);
+            }, 15000);
+
+        }        
+    });
+
+    fetchBusETA('290');
+    intervalFetch = setInterval(() => {
+        fetchBusETA('290');
+    }, 15000);
+
+
+</script>
+</html>
